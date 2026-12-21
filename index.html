@@ -548,6 +548,16 @@ async function ask(q,prev,context){
  let result={},engine='本地规则'
  const date=today()
 
+
+ if(!denied&&!prior&&!context?.leave&&!context?.proof&&!/薪资|工资|薪酬|身份证|手机号码|病历|\d{7,}|@/.test(q)){
+ try{
+ const r=await fetch('https://xiaoyi-hr-intent.hr-ai-2027-2026-09-09.workers.dev/intent',{method:'POST',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify({q}),signal:AbortSignal.timeout(9500)})
+ if(!r.ok)throw Error()
+ result=await r.json()
+ if(!Array.isArray(result.tasks))throw Error()
+ engine='Qwen3-8B · 意图解析'
+ }catch{result={};engine='本地规则 · 智能服务暂不可用或已达限额'}
+ }
  if(!denied&&!prev&&['medical','absence'].includes(result.hint)&&!result.tasks.includes('deny')&&!/假|查|开具|证明|报销|审批|薪|工资|政策|补卡|工单/.test(q)){
   const guide=inferAbsence(q,date,undefined,result.hint)
   if(guide)return absenceResponse(q,date,guide,engine)
@@ -662,7 +672,7 @@ function home(){
  const hour=new Date().getHours()
  const greeting=hour<6?'晚上好':hour<12?'上午好':hour<14?'中午好':hour<18?'下午好':'晚上好'
  const chips=['杭州餐补每天多少钱？','明天可能要去看医生','下周三请一天年假，顺便开英文在职证明']
- return '<div class="hero"><h1>'+greeting+'，林晓</h1><p>我是小易，今天有什么可以帮你？<br><small>模拟体验 · 本地规则与制度检索 · 刷新可重置</small></p>'+composer()+'<div class="chips"><span>试试问我</span>'+chips.map(q=>btn('q:'+q,q)).join('')+'</div></div>'+
+ return '<div class="hero"><h1>'+greeting+'，林晓</h1><p>我是小易，今天有什么可以帮你？<br><small>模拟体验 · 部分提问将发送至硅基流动，请仅使用虚构信息</small></p>'+composer()+'<div class="chips"><span>试试问我</span>'+chips.map(q=>btn('q:'+q,q)).join('')+'</div></div>'+
  btn('example',tile('leave')+'<span><b>周三已请假，现在想连休到周五</b><small>试试小易如何找出重复日期，只补请缺少的两天</small></span><strong>体验智能预检 '+icon('right')+'</strong>','example')+
  panel('常用服务',serviceGrid(),link('grid','全部服务'))+'<div class="grid">'+panel('最近办理',records(data.items.slice(0,3)),link('all','查看全部'))+panel('年假余额',balance(),link('policy0','休假规则'))+'</div>'
 }
@@ -913,7 +923,7 @@ async function showTests(){
 function pm(){
  const log=data.logs[0]
  const labels={proof:'开具证明',leave:'休假申请',balance:'余额查询',deny:'拒绝访问',ticket:'人工核实',progress:'进度查询',cancel:'取消草稿',clarify:'潜在请假需求 · 待确认',expense:'医疗报销咨询',dismiss:'未发起操作',policy:'办理流程咨询',records:'查询病假工单'}
- modal('PM 透视 · 最近一次对话',(log?'<section><small>'+log.date+' · '+log.engine+'</small><p>'+esc(log.q)+'</p><h3>识别结果</h3><p>'+log.tasks.map(t=>labels[t]).join(' / ') +(!log.tasks.length?'制度咨询':'')+'</p><h3>制度匹配</h3><p>'+(log.p>=0?data.policies[log.p][1]:'未引用制度')+'</p><h3>执行边界</h3><p>'+(log.tasks.includes('deny')?'拒绝受限查询':'公开版通过本地规则提取意图与字段，本地读取模拟记录。表单经用户确认后单独提交。')+'</p></section>':'<p>先在工作台提问，这里会显示实际路由与制度匹配结果。</p>')+'<h3>如何验证</h3><p>试试「下周三请一天年假，顺便开英文在职证明」。核对日期、语言和两个独立的申请状态。切换主管审批后，再查看冻结天数。</p><p>再问「跨城市调动当月餐补怎么算」，提交工单后切换 HR 视角，查看服务洞察。</p><small>角色切换用于演示，所有角色共享本机模拟数据。刷新页面即可重置。</small>')
+ modal('PM 透视 · 最近一次对话',(log?'<section><small>'+log.date+' · '+log.engine+'</small><p>'+esc(log.q)+'</p><h3>识别结果</h3><p>'+log.tasks.map(t=>labels[t]).join(' / ') +(!log.tasks.length?'制度咨询':'')+'</p><h3>制度匹配</h3><p>'+(log.p>=0?data.policies[log.p][1]:'未引用制度')+'</p><h3>执行边界</h3><p>'+(log.tasks.includes('deny')?'拒绝受限查询':'结合意图识别及本地规则提取字段，本地读取模拟记录。表单经用户确认后单独提交。')+'</p></section>':'<p>先在工作台提问，这里会显示实际路由与制度匹配结果。</p>')+'<h3>如何验证</h3><p>试试「下周三请一天年假，顺便开英文在职证明」。核对日期、语言和两个独立的申请状态。切换主管审批后，再查看冻结天数。</p><p>再问「跨城市调动当月餐补怎么算」，提交工单后切换 HR 视角，查看服务洞察。</p><small>角色切换用于演示，所有角色共享本机模拟数据。刷新页面即可重置。</small>')
 }
 async function run(action){
  if(action.startsWith('category:')){
@@ -978,7 +988,7 @@ async function run(action){
   dialog.querySelector('.heading').insertAdjacentHTML('afterend','<section><h3>评测驱动迭代 · 休假与证明</h3><p>“请半天假”曾被填成整天年假。查看原版如何出错，以及两轮修复后页面发生了什么变化。</p><a class="wide report-link" href="'+EDDURL+'" target="_blank" rel="noopener">查看版本对比与失败案例 ↗</a></section>'+btn('tests','历史回归 · 8 个基础场景','link'))
   return
  }
- if(action==='about')return modal('小易 HR · 作品集原型','<p>员工用一句话发起多项业务，主管处理休假，HR 处理工单并识别制度缺口。</p><section>首期范围 · 年假、在职证明、制度咨询、人工服务与运营复盘。员工、制度、余额及审批均为模拟数据。</section><p>公开体验版使用浏览器本地规则和模拟制度检索。请使用虚构信息，刷新即可重置。评测报告为历史实验结果。</p>'+btn('pm','查看设计与验证','wide'))
+ if(action==='about')return modal('小易 HR · 作品集原型','<p>员工用一句话发起多项业务，主管处理休假，HR 处理工单并识别制度缺口。</p><section>首期范围 · 年假、在职证明、制度咨询、人工服务与运营复盘。员工、制度、余额及审批均为模拟数据。</section><p>智能意图识别会将当前提问发往硅基流动。制度检索及申请记录保留在本页。请使用虚构信息，刷新即可重置。评测报告为历史实验结果。</p>'+btn('pm','查看设计与验证','wide'))
  if(action==='all')return modal('全部办理记录',records(data.items))
  if(action.startsWith('item'))return itemView(action.slice(4))
  if(action==='clock')return modal('考勤补卡','<p>'+data.policies[2][2]+'</p>'+form('ticket',{q:'补卡日期：\n上下班时段：\n漏打卡原因：'}))
